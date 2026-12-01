@@ -27,13 +27,14 @@ char disp[4] = {0, 0, 0, 0};						// 宣告顯示區陣列初始顯示00
 unsigned int seconds = 0; //
 unsigned int minutes = 0; // 宣告分鐘數
 char scan = 0;			  // 宣告掃瞄信號
+void delay_ms(unsigned int ms);
 
 //==主程式================================
 main() // 主程式開始
 {
 	EA = EX0 = EX1 = ET0 = ET1 = 1; //	10001111,啟用INT0/1、T0/1中斷
 	PT1 = 1;						// 設定T1優先
-	TCON = 0x00;					// 設定INT0/1 採低態動作
+	TCON = 0x05;					// 設定INT0/1 採負緣觸發
 	TMOD = 0x21;					//	0010 0001,T1採mode 2、T0採mode 1
 	TH0 = TH_M1;
 	TL0 = TL_M1; // 設置T0計數量高8位元、低8位元
@@ -87,6 +88,8 @@ void int0_sw(void) interrupt 0 // int0中斷副程式開始
 	TR0 = !TR0; // 切換T0為開始/暫停
 	while (!PB0)
 		; // 等待放開PB0
+	delay_ms(20); // 等放開時的彈跳結束
+	IE0 = 0;	  // 清除彈跳產生的負緣旗標
 } // int 0中斷副程式結束
 //==int 1中斷副程式 - 碼表歸零 =======================
 
@@ -94,6 +97,16 @@ void int1_RST(void) interrupt 2 //	int 1中斷副程式開始
 {
 	while (!PB1)
 		;				   // 等待放開PB1
+	delay_ms(20);		   // 等放開時的彈跳結束
+	IE1 = 0;			   // 清除彈跳產生的負緣旗標
 	seconds = 0;		   // 秒數歸零
-	disp[0] = disp[1] = 0; // 顯示
+	minutes = 0;		   // 分鐘數歸零
+	disp[3] = disp[2] = disp[1] = disp[0] = 0; // 顯示
 } // int 1中斷副程式結束
+
+void delay_ms(unsigned int ms)
+{
+    unsigned int j;
+    while (ms--)
+        for (j = 0; j < 120; j++);
+}
