@@ -1,0 +1,92 @@
+/* ch7-5-4.c - 碼表實驗 -PB0:開始/暫停 PB1:歸零  */
+//==宣告區================================
+#include <reg51.h> // 定義8x51暫存器之標頭檔
+#define SEGP P0	   // 定義七節顯示器接至Port 0
+#define SCANP P1   // 定義掃瞄線接至Port 2
+sbit PB0 = P3 ^ 2; //	PB0按鈕接至P3^2(INT0)
+sbit PB1 = P3 ^ 3; //	PB1按鈕接至P3^3(INT1)
+
+/*宣告T0計時相關宣告*/
+#define count_M1 50000				   //	T0(MODE 1)之計量值,0.05s
+#define TH_M1 (65536 - count_M1) / 256 // T0(mode 1)計量高8位元
+#define TL_M1 (65536 - count_M1) % 256 // T0(mode 1)計量低8位元
+int count_T0 = 0;					   // 計算 T0中斷次數
+
+/*宣告T1掃瞄相關宣告*/
+#define count_M2 250		   // T1(mode 2)之計量值,0.25ms
+#define TH_M2 (256 - count_M2) // T1(mode 2)自動載入計量
+#define TL_M2 (256 - count_M2) // T1(mode 2)計數量
+char count_T1 = 0;			   // 計算 T1中斷次數
+
+/* 宣告七節顯示器驅動信號陣列(共陽) */
+char code TAB[10] = {0xc0, 0xf9, 0xa4, 0xb0, 0x99,	// 數字0-4
+					 0x92, 0x83, 0xf8, 0x80, 0x98}; // 數字5-9
+char disp[2] = {0, 0};								// 宣告顯示區陣列初始顯示00
+
+/* 宣告基本變數 */
+char seconds = 0; // 宣告秒數
+char scan = 0;	  // 宣告掃瞄信號
+
+//==主程式================================
+main() // 主程式開始
+{
+	EA = EX0 = EX1 = ET0 = ET1 = 1; //	10001111,啟用INT0/1、T0/1中斷
+	PT1 = 1;						// 設定T1優先
+	TCON = 0x00;					// 設定INT0/1 採低態動作
+	TMOD = 0x21;					//	0010 0001,T1採mode 2、T0採mode 1
+	TH0 = TH_M1;
+	TL0 = TL_M1; // 設置T0計數量高8位元、低8位元
+	TR0 = 0;	 // 停止T0
+	TH1 = TH_M2;
+	TL1 = TL_M2; // 設置T1自動載入值、計數量
+	TR1 = 1;	 // 啟動T1
+	P3 = 0xFF;	 // 規劃PB0/PB1輸入
+	while (1)
+		; // 無窮迴圈，程式停滯
+} // 主程式結束
+
+//== T0中斷副程式- 計算並顯示秒數 ===================
+void T0_1s(void) interrupt 1 //	T0中斷副程式開始
+{
+	TH0 = TH_M1;
+	TL0 = TL_M1;		  // 設置T0計數量高8位元、低8位元
+	if (++count_T0 == 20) // 若中斷20次,即0.05x20=1秒
+	{
+		count_T0 = 0;		 // 重新計次
+		if (++seconds == 60) // 若超過60秒
+			seconds = 0;	 // 秒數歸零,重新開始
+	} //	if敘述結束(中斷20次)
+	disp[1] = seconds / 10; // 填入十位數顯示區
+	disp[0] = seconds % 10; // 填入個位數顯示區
+} //	T0中斷副程式結束
+
+//===T1中斷副程式 - 掃瞄 ===========================
+void T1_8ms(void) interrupt 3 // T1中斷副程式開始
+{
+	if (++count_T1 == 8) // 若中斷8次,即0.25mx8=2ms
+	{
+		count_T1 = 0;			// 重新計次
+		SEGP = 0xFF;			// 關閉七節顯示器
+		SCANP = ~(1 << scan);	// 輸出掃瞄信號
+		SEGP = TAB[disp[scan]]; // 輸出顯示信號
+		if (++scan == 2)
+			scan = 0; // 若超過十位數,顯示個位
+	} // 結束if判斷(中斷8次)
+} // T0中斷副程式結束
+
+//==int0中斷副程式- 碼表之 開始/暫停 ==================
+void int0_sw(void) interrupt 0 // int0中斷副程式開始
+{
+	TR0 = !TR0; // 切換T0為開始/暫停
+	while (!PB0)
+		; // 等待放開PB0
+} // int 0中斷副程式結束
+//==int 1中斷副程式 - 碼表歸零 =======================
+
+void int1_RST(void) interrupt 2 //	int 1中斷副程式開始
+{
+	while (!PB1)
+		;				   // 等待放開PB1
+	seconds = 0;		   // 秒數歸零
+	disp[0] = disp[1] = 0; // 顯示
+} // int 1中斷副程式結束
