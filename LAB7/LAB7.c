@@ -21,11 +21,12 @@ char count_T1 = 0;			   // 計算 T1中斷次數
 /* 宣告七節顯示器驅動信號陣列(共陽) */
 char code TAB[10] = {0xc0, 0xf9, 0xa4, 0xb0, 0x99,	// 數字0-4
 					 0x92, 0x83, 0xf8, 0x80, 0x98}; // 數字5-9
-char disp[2] = {0, 0};								// 宣告顯示區陣列初始顯示00
+char disp[4] = {0, 0, 0, 0};						// 宣告顯示區陣列初始顯示00
 
 /* 宣告基本變數 */
-char seconds = 0; // 宣告秒數
-char scan = 0;	  // 宣告掃瞄信號
+unsigned int seconds = 0; //
+unsigned int minutes = 0; // 宣告分鐘數
+char scan = 0;			  // 宣告掃瞄信號
 
 //==主程式================================
 main() // 主程式開始
@@ -49,15 +50,21 @@ main() // 主程式開始
 void T0_1s(void) interrupt 1 //	T0中斷副程式開始
 {
 	TH0 = TH_M1;
-	TL0 = TL_M1;		  // 設置T0計數量高8位元、低8位元
-	if (++count_T0 == 20) // 若中斷20次,即0.05x20=1秒
+	TL0 = TL_M1;		 // 設置T0計數量高8位元、低8位元
+	if (++count_T0 == 2) // 若中斷20次,即0.05x20=1秒
 	{
-		count_T0 = 0;		 // 重新計次
-		if (++seconds == 60) // 若超過60秒
-			seconds = 0;	 // 秒數歸零,重新開始
+		count_T0 = 0; // 重新計次
+		if (++seconds == 600)	// 若超過60秒
+		{				 
+			seconds = 0; // 秒數歸零,重新開始
+			minutes++;
+		}
 	} //	if敘述結束(中斷20次)
-	disp[1] = seconds / 10; // 填入十位數顯示區
-	disp[0] = seconds % 10; // 填入個位數顯示區
+
+	disp[3] = minutes % 10; // 填入千位數顯示區
+	disp[2] = seconds / 100;  // 填入百位數顯示區
+	disp[1] = (seconds / 10) % 10;	  // 填入十位數顯示區
+	disp[0] = seconds % 10;	  // 填入個位數顯示區
 } //	T0中斷副程式結束
 
 //===T1中斷副程式 - 掃瞄 ===========================
@@ -69,7 +76,7 @@ void T1_8ms(void) interrupt 3 // T1中斷副程式開始
 		SEGP = 0xFF;			// 關閉七節顯示器
 		SCANP = ~(1 << scan);	// 輸出掃瞄信號
 		SEGP = TAB[disp[scan]]; // 輸出顯示信號
-		if (++scan == 2)
+		if (++scan == 4)
 			scan = 0; // 若超過十位數,顯示個位
 	} // 結束if判斷(中斷8次)
 } // T0中斷副程式結束
