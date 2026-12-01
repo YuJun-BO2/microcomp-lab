@@ -37,20 +37,21 @@ main() // 主程式開始
 	} // while 迴圈結束
 } // 主程式結束
 
-/* INT0 的中斷副程式 - 單燈左移 3 圈 */
+/* INT0 的中斷副程式*/
 void my_int0(void) interrupt 0 // INT0 中斷副程式開始
 {
 	// unsigned saveLED = LED; // 儲存中斷前 LED 狀態
-	delay1ms(3000);             // 休息3秒
+	delay1ms(1500);             // 休息3秒
 	// LED = saveLED;          // 寫回中斷前 LED 狀態
 } // 結束 INT0 中斷副程式
 
-/* INT1 的中斷副程式 - 單燈右移 3 圈 */
+/* INT1 的中斷副程式*/
 void my_int1(void) interrupt 2 // INT1 中斷副程式開始
 {
 	// unsigned saveLED = LED; // 儲存中斷前 LED 狀態
-	delay1ms(500);             // 消除彈跳
-	num = 0;                   // 數字歸零
+	num = 0;				   // 數字歸零
+	SEG = TAB[num];
+	delay1ms(100);             // 消除彈跳
 	// LED = saveLED;          // 寫回中斷前 LED 狀態
 } // 結束 INT1 中斷副程式
 
