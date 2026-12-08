@@ -6,6 +6,7 @@
 #define KEY_SCAN P2
 #define KEY P3
 
+sbit buzzer = P3 ^ 7;
 sbit PB0 = P3 ^ 2; //	PB0按鈕接至P3^2(INT0)
 sbit PB1 = P3 ^ 3; //	PB1按鈕接至P3^3(INT1)
 
@@ -48,6 +49,7 @@ void delay_ms(unsigned int ms);
 void update_display();
 void keyScan();
 void countdown_set(void);
+void beep(char x);
 
 //==主程式================================
 main() // 主程式開始
@@ -80,6 +82,12 @@ void T0_1s(void) interrupt 1 //	T0中斷副程式開始
 	if (++count_T0 == 2) // 若中斷2次,即0.05x2=0.1秒
 	{
 		count_T0 = 0;		  // 重新計次
+		if (timer > 0)		  // 若倒數計時>0,則繼續倒數
+			if(--timer == 0) // 如果倒數到0，則停止
+			{
+				// 可以添加一些提示音或顯示
+				beep(10); // 發出三聲提示音
+			}
 		if (++seconds == 600) // 若超過60秒
 		{
 			seconds = 0; // 秒數歸零,重新開始
@@ -142,6 +150,7 @@ void int1_RST(void) interrupt 2 //	int 1中斷副程式開始
 	IE1 = 0;								   // 清除彈跳產生的負緣旗標
 	seconds = 0;							   // 秒數歸零
 	minutes = 0;							   // 分鐘數歸零
+	timer = 0;								   // 倒數計時歸零
 	disp[3] = disp[2] = disp[1] = disp[0] = 0; // 顯示
 } // int 1中斷副程式結束
 
@@ -224,11 +233,7 @@ void keyScan()
 		}
 		else if (kcode == 10) // A：設定Timer
 		{
-			if (inputing_now < 4) // 不足4位，不設定
-			{
-				// beep(1);
-			}
-			else
+			// 設定Timer，將輸入的四位數轉換為倒數計時的秒數
 			{
 				timer = input[0] * 600U + input[1] * 100U + input[2] * 10U + input[3];
 				input[0] = 0;
@@ -237,10 +242,29 @@ void keyScan()
 				input[3] = 0;
 				inputing_now = 0;
 				display_status = 0; // 顯示目前計時
+				TR0 = 1;				// 啟動T0
 			}
 		}
 		// 其他鍵 (C~F) 不處理
 	}
 
 	col = (col + 1) % 4;
+}
+
+void beep(char x)
+{
+    char i, j;
+
+    // 每次交替切換蜂鳴器電位，發出 x 次提示音
+    for (i = 0; i < x; i++)
+    {
+        for (j = 0; j < 100; j++)
+        {
+            buzzer = 0;
+            delay_ms(1);
+            buzzer = 1;
+            delay_ms(1);
+        }
+        delay_ms(200);
+    }
 }
