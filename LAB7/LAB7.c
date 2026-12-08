@@ -3,6 +3,9 @@
 #include <reg51.h> // 定義8x51暫存器之標頭檔
 #define SEGP P0	   // 定義七節顯示器接至Port 0
 #define SCANP P1   // 定義掃瞄線接至Port 2
+#define KEY_SCAN P2
+#define KEY P3
+
 sbit PB0 = P3 ^ 2; //	PB0按鈕接至P3^2(INT0)
 sbit PB1 = P3 ^ 3; //	PB1按鈕接至P3^3(INT1)
 
@@ -23,11 +26,28 @@ char code TAB[10] = {0xc0, 0xf9, 0xa4, 0xb0, 0x99,	// 數字0-4
 					 0x92, 0x83, 0xf8, 0x80, 0x98}; // 數字5-9
 char disp[4] = {0, 0, 0, 0};						// 宣告顯示區陣列初始顯示00
 
+// Key input 變數宣告
+char input[4] = {0, 0, 0, 0};
+char inputing_now = 0;
+char col = 0;
+
+char kyscan[4] = {
+    0xFE, // 1111 1110
+    0xFD, // 1111 1101
+    0xFB, // 1111 1011
+    0xF7  // 1111 0111
+};
+
 /* 宣告基本變數 */
 unsigned int seconds = 0; //
 unsigned int minutes = 0; // 宣告分鐘數
+unsigned int timer = 0;	  // 倒數計時(0.1)秒
+char display_status = 0;  // 0:顯示目前計時, 1:顯示輸入
 char scan = 0;			  // 宣告掃瞄信號
 void delay_ms(unsigned int ms);
+void update_display();
+void keyScan();
+void countdown_set(void);
 
 //==主程式================================
 main() // 主程式開始
@@ -44,7 +64,12 @@ main() // 主程式開始
 	TR1 = 1;	 // 啟動T1
 	P3 = 0xFF;	 // 規劃PB0/PB1輸入
 	while (1)
-		; // 無窮迴圈，程式停滯
+	{
+		if (TR0 == 0)
+		{
+			countdown_set();
+		}
+	}
 } // 主程式結束
 
 //== T0中斷副程式- 計算並顯示秒數 ===================
@@ -52,21 +77,36 @@ void T0_1s(void) interrupt 1 //	T0中斷副程式開始
 {
 	TH0 = TH_M1;
 	TL0 = TL_M1;		 // 設置T0計數量高8位元、低8位元
-	if (++count_T0 == 2) // 若中斷20次,即0.05x20=1秒
+	if (++count_T0 == 2) // 若中斷2次,即0.05x2=0.1秒
 	{
-		count_T0 = 0; // 重新計次
-		if (++seconds == 600)	// 若超過60秒
-		{				 
+		count_T0 = 0;		  // 重新計次
+		if (++seconds == 600) // 若超過60秒
+		{
 			seconds = 0; // 秒數歸零,重新開始
 			minutes++;
 		}
 	} //	if敘述結束(中斷20次)
+	update_display();
 
-	disp[3] = minutes % 10; // 填入千位數顯示區
-	disp[2] = seconds / 100;  // 填入百位數顯示區
-	disp[1] = (seconds / 10) % 10;	  // 填入十位數顯示區
-	disp[0] = seconds % 10;	  // 填入個位數顯示區
 } //	T0中斷副程式結束
+
+void update_display()
+{
+	if (display_status == 0)
+	{
+		disp[3] = minutes % 10;		   // 填入千位數顯示區
+		disp[2] = seconds / 100;	   // 填入百位數顯示區
+		disp[1] = (seconds / 10) % 10; // 填入十位數顯示區
+		disp[0] = seconds % 10;		   // 填入個位數顯示區
+	}
+	else
+	{
+		disp[3] = input[0]; // 填入千位數顯示區
+		disp[2] = input[1]; // 填入百位數顯示區
+		disp[1] = input[2]; // 填入十位數顯示區
+		disp[0] = input[3]; // 填入個位數顯示區
+	}
+}
 
 //===T1中斷副程式 - 掃瞄 ===========================
 void T1_8ms(void) interrupt 3 // T1中斷副程式開始
@@ -77,8 +117,9 @@ void T1_8ms(void) interrupt 3 // T1中斷副程式開始
 		SEGP = 0xFF;			// 關閉七節顯示器
 		SCANP = ~(1 << scan);	// 輸出掃瞄信號
 		SEGP = TAB[disp[scan]]; // 輸出顯示信號
+		update_display();
 		if (++scan == 4)
-			scan = 0; // 若超過十位數,顯示個位
+			scan = 0; // 若超過千位數,顯示個位
 	} // 結束if判斷(中斷8次)
 } // T0中斷副程式結束
 
@@ -87,7 +128,7 @@ void int0_sw(void) interrupt 0 // int0中斷副程式開始
 {
 	TR0 = !TR0; // 切換T0為開始/暫停
 	while (!PB0)
-		; // 等待放開PB0
+		;		  // 等待放開PB0
 	delay_ms(20); // 等放開時的彈跳結束
 	IE0 = 0;	  // 清除彈跳產生的負緣旗標
 } // int 0中斷副程式結束
@@ -96,17 +137,110 @@ void int0_sw(void) interrupt 0 // int0中斷副程式開始
 void int1_RST(void) interrupt 2 //	int 1中斷副程式開始
 {
 	while (!PB1)
-		;				   // 等待放開PB1
-	delay_ms(20);		   // 等放開時的彈跳結束
-	IE1 = 0;			   // 清除彈跳產生的負緣旗標
-	seconds = 0;		   // 秒數歸零
-	minutes = 0;		   // 分鐘數歸零
+		;									   // 等待放開PB1
+	delay_ms(20);							   // 等放開時的彈跳結束
+	IE1 = 0;								   // 清除彈跳產生的負緣旗標
+	seconds = 0;							   // 秒數歸零
+	minutes = 0;							   // 分鐘數歸零
 	disp[3] = disp[2] = disp[1] = disp[0] = 0; // 顯示
 } // int 1中斷副程式結束
 
 void delay_ms(unsigned int ms)
 {
-    unsigned int j;
-    while (ms--)
-        for (j = 0; j < 120; j++);
+	unsigned int j;
+	while (ms--)
+		for (j = 0; j < 120; j++)
+			;
+}
+
+void countdown_set()
+{
+	keyScan();
+}
+
+void keyScan()
+{
+	char anyKey = 0;
+	char row;
+	char rowkey;
+	char kcode;
+
+	// 選取一欄，讀取低四位的按鍵列訊號
+	KEY_SCAN = kyscan[col];
+
+	rowkey = ~KEY & 0xF0;
+
+	if (rowkey != 0)
+	{
+		// 延遲消除按鍵彈跳，再判斷按下的列
+		delay_ms(20);
+		rowkey = ~KEY & 0xF0;
+		display_status = 1; // 顯示輸入
+		if (rowkey == 0x10)
+			row = 0;
+		else if (rowkey == 0x20)
+			row = 1;
+		else if (rowkey == 0x40)
+			row = 2;
+		else if (rowkey == 0x80)
+			row = 3;
+		else
+		{
+			col = (col + 1) % 4;
+			return;
+		}
+
+		// 由列與欄換算鍵值，等待按鍵放開
+		kcode = 4 * row + col;
+
+		while (rowkey != 0)
+		{
+			rowkey = ~KEY & 0xF0;
+			delay_ms(20);
+		}
+
+		if (kcode <= 9) // 數字鍵 0~9
+		{
+			if (inputing_now < 4)
+			{
+				input[inputing_now] = kcode;
+				inputing_now++;
+			}
+			else // 已滿4位：往左推，丟掉最早輸入的
+			{
+				input[0] = input[1];
+				input[1] = input[2];
+				input[2] = input[3];
+				input[3] = kcode;
+			}
+		}
+		else if (kcode == 11) // B：退一位
+		{
+			if (inputing_now > 0)
+			{
+				inputing_now--;
+				input[inputing_now] = 0;
+			}
+		}
+		else if (kcode == 10) // A：設定Timer
+		{
+			if (inputing_now < 4) // 不足4位，不設定
+			{
+				// beep(1);
+			}
+			else
+			{
+				timer = input[0] * 600U + input[1] * 100U + input[2] * 10U + input[3];
+				input[0] = 0;
+				input[1] = 0;
+				input[2] = 0;
+				input[3] = 0;
+				inputing_now = 0;
+				display_status = 0; // 顯示目前計時
+			}
+		}
+		// 其他鍵 (C~F) 不處理
+	}
+
+	col = (col + 1) % 4;
 }
