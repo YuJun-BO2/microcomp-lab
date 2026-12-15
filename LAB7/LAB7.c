@@ -2,9 +2,9 @@
 //==宣告區================================
 #include <reg51.h> // 定義8x51暫存器之標頭檔
 #define SEGP P0	   // 定義七節顯示器接至Port 0
-#define SCANP P1   // 定義掃瞄線接至Port 2
+#define SCANP P1   // 七段顯示器掃描線 P1.0-P1.3
 #define KEY_SCAN P2
-#define KEY P3
+#define KEY P1     // P1.4-P1.7
 
 sbit buzzer = P3 ^ 7;
 sbit PB0 = P3 ^ 2; //	PB0按鈕接至P3^2(INT0)
@@ -33,10 +33,10 @@ char inputing_now = 0;
 char col = 0;
 
 char kyscan[4] = {
-    0xFE, // 1111 1110
-    0xFD, // 1111 1101
-    0xFB, // 1111 1011
-    0xF7  // 1111 0111
+	0xFE, // 1111 1110
+	0xFD, // 1111 1101
+	0xFB, // 1111 1011
+	0xF7  // 1111 0111
 };
 
 /* 宣告基本變數 */
@@ -45,11 +45,11 @@ unsigned int minutes = 0; // 宣告分鐘數
 unsigned int timer = 0;	  // 倒數計時(0.1)秒
 char display_status = 0;  // 0:顯示目前計時, 1:顯示輸入
 char scan = 0;			  // 宣告掃瞄信號
+char buzzer_on = 0;		  // 蜂鳴器狀態
 void delay_ms(unsigned int ms);
 void update_display();
 void keyScan();
 void countdown_set(void);
-void beep(char x);
 
 //==主程式================================
 main() // 主程式開始
@@ -83,10 +83,11 @@ void T0_1s(void) interrupt 1 //	T0中斷副程式開始
 	{
 		count_T0 = 0;		  // 重新計次
 		if (timer > 0)		  // 若倒數計時>0,則繼續倒數
-			if(--timer == 0) // 如果倒數到0，則停止
+			if (--timer == 0) // 如果倒數到0，則停止
 			{
 				// 可以添加一些提示音或顯示
-				beep(10); // 發出三聲提示音
+				buzzer_on = 1; // 開啟蜂鳴器
+				TR0 = 0;	   // 停止T0
 			}
 		if (++seconds == 600) // 若超過60秒
 		{
@@ -129,12 +130,20 @@ void T1_8ms(void) interrupt 3 // T1中斷副程式開始
 		if (++scan == 4)
 			scan = 0; // 若超過千位數,顯示個位
 	} // 結束if判斷(中斷8次)
+	if (buzzer_on)
+	{
+		buzzer = !buzzer; // 切換蜂鳴器電位
+	}
 } // T0中斷副程式結束
 
 //==int0中斷副程式- 碼表之 開始/暫停 ==================
 void int0_sw(void) interrupt 0 // int0中斷副程式開始
 {
-	TR0 = !TR0; // 切換T0為開始/暫停
+	if (!buzzer_on)
+		TR0 = !TR0; // 切換T0為開始/暫停
+	buzzer_on = 0;	// 關閉蜂鳴器
+	buzzer = 0;		// 關閉蜂鳴器
+
 	while (!PB0)
 		;		  // 等待放開PB0
 	delay_ms(20); // 等放開時的彈跳結束
@@ -242,29 +251,10 @@ void keyScan()
 				input[3] = 0;
 				inputing_now = 0;
 				display_status = 0; // 顯示目前計時
-				TR0 = 1;				// 啟動T0
 			}
 		}
 		// 其他鍵 (C~F) 不處理
 	}
 
 	col = (col + 1) % 4;
-}
-
-void beep(char x)
-{
-    char i, j;
-
-    // 每次交替切換蜂鳴器電位，發出 x 次提示音
-    for (i = 0; i < x; i++)
-    {
-        for (j = 0; j < 100; j++)
-        {
-            buzzer = 0;
-            delay_ms(1);
-            buzzer = 1;
-            delay_ms(1);
-        }
-        delay_ms(200);
-    }
 }
