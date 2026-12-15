@@ -139,6 +139,13 @@ void T1_8ms(void) interrupt 3 // T1中斷副程式開始
 //==int0中斷副程式- 碼表之 開始/暫停 ==================
 void int0_sw(void) interrupt 0 // int0中斷副程式開始
 {
+	delay_ms(20);
+	if (PB0) // 再次讀取時已放開，忽略這次觸發
+	{
+		IE0 = 0;
+		return;
+	}
+
 	if (!buzzer_on)
 		TR0 = !TR0; // 切換T0為開始/暫停
 	buzzer_on = 0;	// 關閉蜂鳴器
@@ -153,6 +160,13 @@ void int0_sw(void) interrupt 0 // int0中斷副程式開始
 
 void int1_RST(void) interrupt 2 //	int 1中斷副程式開始
 {
+	delay_ms(20);
+	if (PB1) // 再次讀取時已放開，忽略這次觸發
+	{
+		IE1 = 0;
+		return;
+	}
+
 	while (!PB1)
 		;									   // 等待放開PB1
 	delay_ms(20);							   // 等放開時的彈跳結束
